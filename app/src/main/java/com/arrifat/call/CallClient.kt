@@ -36,9 +36,10 @@ object CallClient {
     fun connect(room: String) {
         disconnect()
         status.value = "Connecting…"
-        val url = "${BuildConfig.RELAY_URL}/ws/$room?token=${BuildConfig.RELAY_TOKEN}"
+        val url = "${BuildConfig.RELAY_URL}/ws"
         socket = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send("JOIN|$room|${BuildConfig.RELAY_TOKEN}")
                 connected.value = true
                 status.value = "Connected. Waiting for the other person."
             }

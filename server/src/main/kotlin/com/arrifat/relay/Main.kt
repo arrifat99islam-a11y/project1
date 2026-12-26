@@ -6,24 +6,24 @@ import io.ktor.server.netty.Netty
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
-import io.ktor.server.websocket.DefaultWebSocketServerSession
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
+import io.ktor.websocket.WebSocketSession
+import io.ktor.websocket.close
 import io.ktor.websocket.readText
-import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 
-// Text messages that the server relays between the two people in a room.
-// Anything else is dropped. Binary frames (video) are relayed as they are.
+// Text messages the server relays between the two people in a room. Anything else is dropped.
+// Binary frames (video) are relayed as they are.
 private val RELAYED_TEXT = setOf(
     "CALL_REQUEST", "CALL_ACCEPT", "CALL_DECLINE", "END_CALL", "CAMERA_ON", "CAMERA_OFF"
 )
 
 private class Room {
     // A room holds at most two people.
-    val members = mutableListOf<DefaultWebSocketServerSession>()
+    val members = mutableListOf<WebSocketSession>()
 }
 
 fun main() {
@@ -33,21 +33,24 @@ fun main() {
 
     embeddedServer(Netty, port = port) {
         install(WebSockets) {
-            pingPeriod = Duration.ofSeconds(15)
-            timeout = Duration.ofSeconds(30)
+            pingPeriodMillis = 15_000L
+            timeoutMillis = 30_000L
             maxFrameSize = 512L * 1024L
         }
         routing {
             get("/") { call.respondText("relay ok") }
 
-            webSocket("/ws/{room}") {
-                val roomId = call.parameters["room"].orEmpty()
-                if (roomId.length < 8 || call.request.queryParameters["token"] != token) {
+            webSocket("/ws") {
+                // The first message must be: JOIN|<room>|<token>
+                val first = (incoming.receive() as? Frame.Text)?.readText().orEmpty()
+                val parts = first.split("|")
+                if (parts.size != 3 || parts[0] != "JOIN" || parts[2] != token || parts[1].length < 8) {
                     close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "rejected"))
                     return@webSocket
                 }
+                val roomId = parts[1]
 
-                val session = this
+                val session: WebSocketSession = this
                 val room = rooms.computeIfAbsent(roomId) { Room() }
                 val joined = synchronized(room) {
                     if (room.members.size >= 2) false else {
