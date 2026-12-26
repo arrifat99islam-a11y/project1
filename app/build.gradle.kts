@@ -11,6 +11,7 @@ android {
     defaultConfig {
         applicationId = "com.arrifat.call"
         minSdk = 26
+        multiDexEnabled = true
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
